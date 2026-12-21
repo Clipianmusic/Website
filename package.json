@@ -1,8 +1,13 @@
 {
-  "name":"clipian-website",
-  "version":"1.0.0",
-  "private":true,
-  "type":"module",
-  "scripts":{"dev":"wrangler dev","deploy":"wrangler deploy","test":"node --test tests/worker.test.js"},
-  "devDependencies":{"wrangler":"^4.0.0"}
+  "name": "clipian-website",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
 }

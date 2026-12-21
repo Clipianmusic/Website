@@ -12,8 +12,8 @@
     {
       "binding": "DB",
       "database_name": "clipian-website",
-      "database_id": "00000000-0000-0000-0000-000000000000",
-      "migrations_dir": "migrations"
+      "database_id": "2b41845c-9560-44e2-b85d-86108686922b"
     }
-  ]
+  ],
+  "keep_vars": true
 }

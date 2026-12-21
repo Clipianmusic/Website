@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Admin · Clipian</title><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/admin/admin.css"><script src="/admin/admin.js" defer></script></head>
+<body>
+<header class="masthead"><div class="masthead-inner"><a class="wordmark" href="/">clipian<span>.</span></a><nav aria-label="Admin navigation"><a href="/">View website ↗</a></nav></div></header>
+<main class="admin container">
+  <div class="admin-title"><div><h1>Gig management</h1><p>Add, edit or remove dates on the public website.</p></div><a class="text-link" href="https://resend.com/" target="_blank" rel="noopener noreferrer">Manage mailing list in Resend ↗</a></div>
+  <div class="admin-grid">
+    <section class="admin-panel">
+      <h2 id="form-title">Add a gig</h2>
+      <form id="gig-form" class="form">
+        <label>Date<input type="date" name="date" required></label>
+        <label>Venue<input name="venue" maxlength="160" required></label>
+        <label>Location<input name="location" maxlength="160" required></label>
+        <label>Time (optional)<input name="time" maxlength="80" placeholder="e.g. Doors 7:30 pm"></label>
+        <label>Ticket link (optional)<input type="url" name="tickets_url" maxlength="2000" placeholder="https://"></label>
+        <label>Notes (optional)<textarea rows="3" name="notes" maxlength="500"></textarea></label>
+        <div class="admin-actions"><button id="save-gig" type="submit" class="button">Add gig</button><button id="cancel-edit" type="button" class="secondary" hidden>Cancel edit</button></div>
+        <p id="form-note" class="form-note" role="status"></p>
+      </form>
+    </section>
+    <section class="admin-panel">
+      <div class="admin-list-header"><h2>All gigs</h2><button type="button" class="secondary" id="refresh">Refresh</button></div>
+      <p id="list-note" role="status">Loading gigs…</p><div id="admin-gigs" class="admin-list"></div>
+    </section>
+  </div>
+</main>
+</body></html>
