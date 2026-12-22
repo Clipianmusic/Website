@@ -15,5 +15,9 @@
       "database_id": "2b41845c-9560-44e2-b85d-86108686922b"
     }
   ],
-  "keep_vars": true
+  "keep_vars": true,
+  "vars": {
+    "ACCESS_TEAM_DOMAIN": "https://gentle-mountain-8d32.cloudflareaccess.com",
+    "ACCESS_AUD": "a9bf60b49b5e1551badb775b6171858e6e126fef80e9989d0b88502e23ea93a2"
+  }
 }
