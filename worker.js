@@ -182,7 +182,7 @@ async function contact(req,env,url){
   }
   if(consent){
     try{
-      outcome.push(await requestSignup(env,url,address,first,last));
+      outcome.push(await signupImmediately(env,address,first,last));
       mailingAccepted=true;
     }catch{errors.push('Mailing list signup could not be completed. Please try again later.');}
   }
@@ -206,21 +206,33 @@ async function hashToken(token){
   return [...new Uint8Array(hash)].map(x=>x.toString(16).padStart(2,'0')).join('');
 }
 function randomToken(){return [...crypto.getRandomValues(new Uint8Array(32))].map(x=>x.toString(16).padStart(2,'0')).join('');}
-function mailingConfigured(env){return !!(env.RESEND_MAILING_API_KEY&&env.RESEND_SEGMENT_ID&&env.RESEND_API_KEY&&env.RESEND_FROM);}
+function mailingConfigured(env){return !!(env.RESEND_MAILING_API_KEY&&env.RESEND_SEGMENT_ID);}
 async function mailingSignup(req,env,url){
   method(req,'POST');
   const b=await body(req,url);
-  const generic='Check your inbox for a confirmation email to join the mailing list.';
+  const generic='Thank you for joining our mailing list.';
   if(b.website)return json({ok:true,message:generic});
   const address=email(b.email),first=field(b.first_name,'first name',100),last=field(b.last_name,'last name',100);
   if(b.consent!==true)fail(400,'Please confirm that you want to receive mailing list updates.');
   await verifyTurnstile(req,env,url,b,'mailing');
-  const message=await requestSignup(env,url,address,first,last);
+  const message=await signupImmediately(env,address,first,last);
   return json({ok:true,message});
 }
+// Match the original site's single opt-in: the verified form request supplies consent.
+async function signupImmediately(env,address,first,last){
+  if(!mailingConfigured(env))fail(503,'Mailing list is not configured.');
+  await ensureSchema(env);
+  const joined=await subscribe(env,{email:address,first_name:first,last_name:last});
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO mailing_consent(email,confirmed_at,consent_text) VALUES(?,?,?)').bind(address,new Date().toISOString(),CONSENT+' (website opt-in; email address not independently verified)'),
+    env.DB.prepare('DELETE FROM pending_signups WHERE email=?').bind(address)
+  ]);
+  return joined?'Thank you for joining our mailing list.':'You are already on our mailing list.';
+}
+// Retain the separate admin invitation flow and links already issued.
 async function requestSignup(env,url,address,first,last){
   const generic='Check your inbox for a confirmation email to join the mailing list.';
-  if(!mailingConfigured(env))fail(503,'Mailing list is not configured.');
+  if(!mailingConfigured(env)||!env.RESEND_API_KEY||!env.RESEND_FROM)fail(503,'Mailing list invitation is not configured.');
   await ensureSchema(env);
   const now=Date.now(),token=randomToken(),hash=await hashToken(token);
   await env.DB.prepare('DELETE FROM pending_signups WHERE expires_at<=?').bind(now).run();
@@ -240,16 +252,18 @@ async function subscribe(env,signup){
   let existing=await resend(key,'contacts/'+encodeURIComponent(signup.email));
   let contact;
   if(existing.status===404){
-    const created=await resend(key,'contacts','POST',{email:signup.email,first_name:signup.first_name,last_name:signup.last_name,unsubscribed:false});
-    if(created.ok)contact=created.data;
+    const created=await resend(key,'contacts','POST',{email:signup.email,first_name:signup.first_name,last_name:signup.last_name,unsubscribed:false,segments:[{id:segment}]});
+    if(created.ok)return true;
     else {existing=await resend(key,'contacts/'+encodeURIComponent(signup.email));contact=ensureResend(existing);}
   }else contact=ensureResend(existing);
   if(!contact.id)fail(502,'Mailing list service is temporarily unavailable.');
   const path='contacts/'+encodeURIComponent(contact.id);
   const memberships=ensureResend(await resend(key,path+'/segments'));
   if(!Array.isArray(memberships.data))fail(502,'Mailing list service is temporarily unavailable.');
-  if(!memberships.data.some(s=>s.id===segment))ensureResend(await resend(key,path+'/segments/'+encodeURIComponent(segment),'POST'));
+  const already=memberships.data.some(s=>s.id===segment);
+  if(!already)ensureResend(await resend(key,path+'/segments/'+encodeURIComponent(segment),'POST'));
   if(contact.unsubscribed===true)ensureResend(await resend(key,path,'PATCH',{unsubscribed:false}));
+  return !already||contact.unsubscribed===true;
 }
 function confirmPage(title,message,token='',status=200){
   // All interpolated values are fixed messages or a validated hexadecimal token.
@@ -373,7 +387,7 @@ async function mailingAdmin(req,env,url){
 async function consentHistory(req,env,url){
   method(req,'GET');await ensureSchema(env);
   const address=email(url.searchParams.get('email'));
-  const rows=(await env.DB.prepare("SELECT confirmed_at AS occurred_at,'confirmed' AS event,consent_text AS detail FROM mailing_consent WHERE email=? UNION ALL SELECT occurred_at,event,detail FROM mailing_events WHERE email=? ORDER BY occurred_at DESC LIMIT 100").bind(address,address).all()).results;
+  const rows=(await env.DB.prepare("SELECT confirmed_at AS occurred_at,CASE WHEN consent_text LIKE '%website opt-in; email address not independently verified%' THEN 'opted_in' ELSE 'confirmed' END AS event,consent_text AS detail FROM mailing_consent WHERE email=? UNION ALL SELECT occurred_at,event,detail FROM mailing_events WHERE email=? ORDER BY occurred_at DESC LIMIT 100").bind(address,address).all()).results;
   return json({events:rows});
 }
 async function adminPolicy(req,env,url){

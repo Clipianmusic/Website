@@ -172,7 +172,7 @@ function initConsent(){
   async function load(){
     rows.replaceChildren();setNote('consent-note','Loading…');
     try{const result=await api('consent-history?email='+encodeURIComponent(form.elements.email.value.trim()));
-      for(const event of result.events){const row=make('tr');row.append(make('td',dateTime(event.occurred_at)),make('td',event.event==='confirmed'?'Confirmed':'Removed'),make('td',event.detail));rows.append(row);}
+      for(const event of result.events){const row=make('tr');row.append(make('td',dateTime(event.occurred_at)),make('td',event.event==='confirmed'?'Confirmed':event.event==='opted_in'?'Opted in':'Removed'),make('td',event.detail));rows.append(row);}
       setNote('consent-note',result.events.length?result.events.length+' recorded event'+(result.events.length===1?'':'s'):'No website-recorded events for this email.');
     }catch(e){setNote('consent-note',e.message,true);}
   }
