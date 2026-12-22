@@ -1,4 +1,4 @@
-const CONTACT_EMAIL = 'clipianmusic@gmail.co.uk';
+const CONTACT_EMAIL = 'clipianmusic@gmail.com';
 const VIDEO_ID = 'aNfoVI2KowM';
 const CONSENT = 'Sign up to our mailing list. I’d like to receive news and gig updates by email; I can unsubscribe at any time.';
 const DEFAULT_BIO = 'Clipian are a three-piece band.';
