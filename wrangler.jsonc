@@ -18,6 +18,8 @@
   "keep_vars": true,
   "vars": {
     "ACCESS_TEAM_DOMAIN": "https://gentle-mountain-8d32.cloudflareaccess.com",
-    "ACCESS_AUD": "a9bf60b49b5e1551badb775b6171858e6e126fef80e9989d0b88502e23ea93a2"
+    "ACCESS_AUD": "a9bf60b49b5e1551badb775b6171858e6e126fef80e9989d0b88502e23ea93a2",
+    "RESEND_FROM": "hello@clipianmusic.co.uk",
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAG7ey1pRKYIHOB-8"
   }
 }
