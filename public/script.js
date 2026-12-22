@@ -16,22 +16,41 @@ async function loadGigs() {
     if (!Array.isArray(gigs)) throw Error();
     if (!gigs.length) { status.textContent='No upcoming gigs announced. Check back soon.'; return; }
     list.replaceChildren();
-    for (const gig of gigs) {
-      const row=make('article','gig-row');
-      const date=make('time','gig-date',dateFormat.format(new Date(gig.date+'T00:00:00Z')));
-      date.dateTime=gig.date;
-      row.append(date,make('div','gig-venue',gig.venue),make('div','gig-details', [gig.location,gig.time].filter(Boolean).join(' · ')));
-      if (gig.tickets_url) {
-        const url=new URL(gig.tickets_url);
-        if (['https:','http:'].includes(url.protocol)) {
-          const a=make('a','ticket-link','Tickets ↗');
-          a.href=url.href; a.target='_blank'; a.rel='noopener noreferrer';
-          row.append(a);
-        }
-      }
-      if (gig.notes) { const note=make('p','gig-details',gig.notes); note.style.gridColumn='1 / -1'; note.style.margin='0'; row.append(note); }
-      list.append(row);
+    const table=make('table','gig-table');
+    const caption=make('caption','sr-only','Upcoming Clipian gigs');
+    const colgroup=document.createElement('colgroup');
+    for(const name of ['date','venue','location','tickets'])colgroup.append(make('col','gig-col-'+name));
+    const head=document.createElement('thead'),headRow=document.createElement('tr');
+    for(const label of ['Date','Venue','Location','Tickets']){
+      const cell=make('th',null,label);cell.scope='col';headRow.append(cell);
     }
+    head.append(headRow);
+    const body=document.createElement('tbody');
+    for (const gig of gigs) {
+      const row=make('tr','gig-row');
+      const dateCell=make('td','gig-date');
+      const date=make('time',null,dateFormat.format(new Date(gig.date+'T00:00:00Z')));
+      date.dateTime=gig.date;dateCell.append(date);
+      const venue=make('td','gig-venue');
+      venue.append(make('div','gig-name',gig.venue));
+      if(gig.notes)venue.append(make('div','gig-note',gig.notes));
+      const details=make('td','gig-details');
+      details.append(make('div','gig-location',gig.location));
+      if(gig.time)details.append(make('div','gig-time',gig.time));
+      const tickets=make('td','gig-tickets');
+      if (gig.tickets_url) {
+        try{
+          const url=new URL(gig.tickets_url);
+          if (['https:','http:'].includes(url.protocol)) {
+            const a=make('a','ticket-link','Tickets ↗');
+            a.href=url.href; a.target='_blank'; a.rel='noopener noreferrer';
+            tickets.append(a);
+          }
+        }catch{}
+      }
+      row.append(dateCell,venue,details,tickets);body.append(row);
+    }
+    table.append(caption,colgroup,head,body);list.append(table);
     status.hidden=true; list.hidden=false;
   } catch { status.textContent='Gig listings are temporarily unavailable. Please check back soon.'; }
 }

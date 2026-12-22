@@ -34,23 +34,23 @@ h2{font-family:var(--serif);font-size:clamp(40px,5.2vw,71px);font-weight:normal;
 .section-heading h2{margin:0}
 .text-link{font-weight:bold;font-size:14px;display:inline-flex;gap:8px;align-items:center}
 .gigs{background:#363a36;color:var(--paper)}
-.gigs .gig-status,.gigs .gig-details{color:#dfe6db}
+.gigs .gig-status,.gigs .gig-details{color:#d0d8cf}
 .gigs .gig-row,.gigs .gig-status{border-color:#686e66}
 .gigs .ticket-link{border-color:var(--sage-light);color:var(--paper)}
 .gigs .ticket-link:hover{color:var(--ink);background:var(--sage-light)}
 .gigs .text-link{color:var(--sage-light)}
-.gig-status{border-top:1px solid var(--border);border-bottom:1px solid var(--border);padding:26px 0;color:#414c3d}
-.gig-row{display:grid;grid-template-columns:140px minmax(0,1.35fr) minmax(0,1fr) auto;align-items:center;border-top:1px solid var(--border);gap:22px;padding:23px 0}
+.gig-status{border-top:1px solid var(--border);border-bottom:1px solid var(--border);padding:21px 0;font-family:var(--sans);font-size:14px;font-weight:400;color:#414c3d}
+.gig-row{display:grid;grid-template-columns:138px minmax(0,1.35fr) minmax(0,1fr) auto;align-items:center;border-top:1px solid var(--border);gap:22px;padding:18px 0;font-family:var(--sans);line-height:1.45}
 .gig-row:last-child{border-bottom:1px solid var(--border)}
-.gig-date{font-weight:bold}
-.gig-venue{font-family:var(--serif);font-size:24px;line-height:1.2;font-weight:normal}
-.gig-details{font-size:14px;color:var(--muted)}
-.ticket-link{border:1px solid var(--ink);padding:9px 17px;text-decoration:none;font-weight:bold;font-size:13px;white-space:nowrap}
+.gig-date{font-size:14px;font-weight:500;font-variant-numeric:tabular-nums;color:#e1e7df}
+.gig-venue{font-family:var(--sans);font-size:17px;line-height:1.35;font-weight:600;letter-spacing:0;overflow-wrap:anywhere}
+.gig-details{font-size:14px;font-weight:400;color:var(--muted);overflow-wrap:anywhere}
+.ticket-link{border:1px solid var(--ink);padding:7px 13px;text-decoration:none;font-weight:500;font-size:13px;white-space:nowrap;justify-self:end}
 .ticket-link:hover{background:var(--ink);color:var(--paper)}
 .watch{background:var(--sage-light);color:var(--ink)}
-.watch-inner{display:flex;flex-direction:column;gap:30px;align-items:center}
-.band-bio{font-family:var(--sans);font-size:16px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere;width:100%;max-width:860px}
-.watch-inner>.video{width:100%;max-width:860px}
+.watch-inner{display:flow-root}
+.band-bio{font-family:var(--sans);font-size:16px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere;width:auto;max-width:none}
+.watch-inner>.video{float:right;width:58%;max-width:none;margin:0 0 18px 34px}
 .video{aspect-ratio:16/9;background:#10130f;overflow:hidden;position:relative;border:1px solid #777f72}
 .video img,.video iframe,.video-shade{position:absolute;inset:0;width:100%;height:100%;border:0}
 .video img{object-fit:cover}
@@ -111,3 +111,40 @@ h2{font-family:var(--serif);font-size:clamp(40px,5.2vw,71px);font-weight:normal;
 #mailing-list{scroll-margin-top:24px}
 
 .policy-text{white-space:pre-wrap;overflow-wrap:anywhere;max-width:850px}
+
+@media(max-width:630px){.watch-inner>.video{float:none;width:100%;margin:0 0 23px}.band-bio{font-size:16px;line-height:1.65}}
+
+@media(max-width:630px){.gig-row{padding:16px 0;gap:5px 12px}.gig-venue{font-size:16px}.gig-date{font-size:12px}.gig-details{font-size:13px}.ticket-link{font-size:12px}}
+
+
+/* Gig listings: compact table on desktop, readable stacked rows on phones. */
+.gig-table{width:100%;border-collapse:collapse;table-layout:fixed;font-family:var(--sans);font-size:15px;line-height:1.5}
+.gig-col-date{width:19%}
+.gig-col-venue{width:35%}
+.gig-col-location{width:30%}
+.gig-col-tickets{width:16%}
+.gig-table thead{border-top:1px solid #686e66;border-bottom:1px solid #686e66}
+.gig-table th{font-size:13px;font-weight:500;color:var(--sage);text-align:left;padding:12px 12px 12px 0}
+.gig-table .gig-row{display:table-row;padding:0;border:0;border-bottom:1px solid #686e66}
+.gig-table td{padding:18px 12px 18px 0;vertical-align:middle;overflow-wrap:anywhere}
+.gig-table th:last-child,.gig-table td:last-child{text-align:right;padding-right:0}
+.gig-table .gig-date{font-size:14px;font-weight:400;color:#e4e9df;font-variant-numeric:tabular-nums}
+.gig-table .gig-venue{font-size:15px;font-weight:500;color:var(--paper)}
+.gig-name{font-weight:600}
+.gig-table .gig-details{font-size:14px;color:#e4e9df}
+.gig-note,.gig-time{font-size:13px;font-weight:400;color:#bcc8ba;line-height:1.5;margin-top:4px}
+.gig-table .ticket-link{display:inline-block;border-color:#a5b39b;color:#e4e9df;padding:6px 12px;font-size:13px;font-weight:400}
+.gig-table .ticket-link:hover{background:var(--sage);color:var(--ink)}
+@media(max-width:630px){
+  .gig-table,.gig-table tbody{display:block;width:100%}
+  .gig-table colgroup{display:none}
+  .gig-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+  .gig-table .gig-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:15px 0}
+  .gig-table .gig-row:first-child{border-top:1px solid #686e66}
+  .gig-table td{padding:0}
+  .gig-table .gig-date{grid-column:1/-1;font-size:12px;color:var(--sage)}
+  .gig-table .gig-venue{grid-column:1;font-size:16px}
+  .gig-table .gig-details{grid-column:1;font-size:13px}
+  .gig-table .gig-tickets{grid-column:2;grid-row:2/4;align-self:center}
+  .gig-table .ticket-link{font-size:12px;padding:6px 10px}
+}
