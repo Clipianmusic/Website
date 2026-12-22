@@ -36,6 +36,14 @@ async function loadGigs() {
   } catch { status.textContent='Gig listings are temporarily unavailable. Please check back soon.'; }
 }
 loadGigs();
+(async function loadBio(){
+  try{
+    const response=await fetch('/api/bio',{headers:{Accept:'application/json'}});
+    if(!response.ok)return;
+    const data=await response.json();
+    if(typeof data.bio==='string')$('#band-bio').textContent=data.bio;
+  }catch{}
+})();
 
 const thumbnail=$('#video-player img');
 thumbnail.addEventListener('error',()=>thumbnail.hidden=true);
@@ -52,6 +60,16 @@ $('#play-video').addEventListener('click',()=>{
 });
 
 const forms=[...document.querySelectorAll('form[data-endpoint]')];
+function updateSubmitLabel(){
+  const form=$('#contact-form'),label=$('#submit-label');
+  if(!form||!label)return;
+  label.textContent=!form.elements.message.value.trim()&&form.elements.consent.checked?'Join mailing list':'Send';
+  if(!form.elements.message.value.trim()){form.elements.copy.checked=false;form.elements.copy.disabled=true;}
+  else form.elements.copy.disabled=false;
+}
+$('#contact-form').addEventListener('input',updateSubmitLabel);
+$('#contact-form').addEventListener('change',updateSubmitLabel);
+updateSubmitLabel();
 function setupForm(form, siteKey) {
   const button=$('button[type=submit]',form), note=$('.form-note',form);
   let widget, token='', busy=false;
@@ -72,13 +90,20 @@ function setupForm(form, siteKey) {
     busy=true;enable();message('Submitting…');
     try {
       const data=Object.fromEntries(new FormData(form));
-      if (form.dataset.action==='mailing') data.consent=form.elements.consent.checked;
+      data.consent=Boolean(form.elements.consent?.checked);
+      data.copy=Boolean(form.elements.copy?.checked);
+      if(!String(data.message||'').trim()&&!data.consent)throw Error('Enter a message or tick the mailing list box.');
+      if(data.copy&&!String(data.message||'').trim())throw Error('Enter a message to receive a copy.');
       data.turnstile_token=token;
       const response=await fetch(form.dataset.endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
       const result=await response.json();
       if (!response.ok) throw Error(result.error||'Unable to submit right now.');
-      message(result.message||'Thank you!');
-      form.reset();
+      message(result.message||'Thank you!', Boolean(result.partial));
+      if(result.partial){
+        if(result.messageSent){form.elements.message.value='';form.elements.copy.checked=false;}
+        if(result.mailingAccepted)form.elements.consent.checked=false;
+      }else if(result.ok)form.reset();
+      updateSubmitLabel();
     } catch(error) { message(error.message||'Unable to submit right now.',true); }
     finally { busy=false;token='';enable();window.turnstile.reset(widget); }
   });

@@ -45,3 +45,25 @@ form.addEventListener('submit',async event=>{
 cancel.addEventListener('click',()=>{reset();status('');});
 $('#refresh').addEventListener('click',load);
 load();
+
+const bioForm=$('#bio-form'),bioSave=$('#save-bio'),bioNote=$('#bio-note');
+async function loadBio(){
+  try{
+    const r=await fetch('/admin/api/bio',{cache:'no-store'});
+    if(!r.ok)throw Error('Unable to load the band bio.');
+    const data=await r.json();
+    bioForm.elements.bio.value=data.bio;
+    bioSave.disabled=false;bioNote.textContent='';
+  }catch(error){bioNote.textContent=error.message;bioNote.dataset.error='true';}
+}
+bioForm.addEventListener('submit',async event=>{
+  event.preventDefault();bioSave.disabled=true;bioNote.textContent='Saving…';bioNote.dataset.error='false';
+  try{
+    const response=await fetch('/admin/api/bio',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({bio:bioForm.elements.bio.value})});
+    const data=await response.json();
+    if(!response.ok)throw Error(data.error||'Unable to save bio.');
+    bioForm.elements.bio.value=data.bio;bioNote.textContent='Bio saved.';
+  }catch(error){bioNote.textContent=error.message;bioNote.dataset.error='true';}
+  finally{bioSave.disabled=false;}
+});
+loadBio();
