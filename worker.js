@@ -1,6 +1,6 @@
 const CONTACT_EMAIL = 'clipianmusic@gmail.com';
 const VIDEO_ID = 'aNfoVI2KowM';
-const CONSENT = 'Sign up to our mailing list. I’d like to receive news and gig updates by email; I can unsubscribe at any time.';
+const CONSENT = 'Sign up to our mailing list to receive news and gig updates by email';
 const DEFAULT_BIO = 'Clipian are a three-piece band.';
 const initialized = new WeakSet();
 const SCHEMA = [

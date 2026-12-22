@@ -42,7 +42,7 @@ async function loadGigs() {
         try{
           const url=new URL(gig.tickets_url);
           if (['https:','http:'].includes(url.protocol)) {
-            const a=make('a','ticket-link','Tickets ↗');
+            const a=make('a','ticket-link','Tickets');
             a.href=url.href; a.target='_blank'; a.rel='noopener noreferrer';
             tickets.append(a);
           }
@@ -78,64 +78,99 @@ $('#play-video').addEventListener('click',()=>{
   frame.focus();
 });
 
-const forms=[...document.querySelectorAll('form[data-endpoint]')];
+const form=$('#contact-form'),button=$('button[type=submit]',form),note=$('.form-note',form);
+const verification=$('#contact-verification');
+let widget=null,pending=null,sending=false,verificationState='loading',timer=null;
+function message(text,error=false){note.textContent=text;note.dataset.error=String(error);}
 function updateSubmitLabel(){
-  const form=$('#contact-form'),label=$('#submit-label');
-  if(!form||!label)return;
-  label.textContent=!form.elements.message.value.trim()&&form.elements.consent.checked?'Join mailing list':'Send';
-  if(!form.elements.message.value.trim()){form.elements.copy.checked=false;form.elements.copy.disabled=true;}
+  const hasMessage=Boolean(form.elements.message.value.trim());
+  $('#submit-label').textContent=!hasMessage&&form.elements.consent.checked?'Sign up':'Send';
+  if(!hasMessage){form.elements.copy.checked=false;form.elements.copy.disabled=true;}
   else form.elements.copy.disabled=false;
 }
-$('#contact-form').addEventListener('input',updateSubmitLabel);
-$('#contact-form').addEventListener('change',updateSubmitLabel);
+form.addEventListener('input',updateSubmitLabel);
+form.addEventListener('change',updateSubmitLabel);
 updateSubmitLabel();
-function setupForm(form, siteKey) {
-  const button=$('button[type=submit]',form), note=$('.form-note',form);
-  let widget, token='', busy=false;
-  const enable=()=>{button.disabled=busy||!token;};
-  const message=(text,error=false)=>{note.textContent=text; note.dataset.error=String(error);};
-  try {
-    widget=window.turnstile.render($('.verification',form),{
-      sitekey:siteKey,action:form.dataset.action,theme:'light',size:'flexible',
-      callback:(value)=>{token=value;enable();},
-      'expired-callback':()=>{token='';enable();},
-      'error-callback':()=>{token='';enable();message('Verification is unavailable. Please refresh the page.',true);},
-      'timeout-callback':()=>{token='';enable();}
-    });
-  } catch { message('Verification is unavailable. Please refresh the page.',true); return; }
-  form.addEventListener('submit',async event=>{
-    event.preventDefault();
-    if (!token || busy) return;
-    busy=true;enable();message('Submitting…');
-    try {
-      const data=Object.fromEntries(new FormData(form));
-      data.consent=Boolean(form.elements.consent?.checked);
-      data.copy=Boolean(form.elements.copy?.checked);
-      if(!String(data.message||'').trim()&&!data.consent)throw Error('Enter a message or tick the mailing list box.');
-      if(data.copy&&!String(data.message||'').trim())throw Error('Enter a message to receive a copy.');
-      data.turnstile_token=token;
-      const response=await fetch(form.dataset.endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
-      const result=await response.json();
-      if (!response.ok) throw Error(result.error||'Unable to submit right now.');
-      message(result.message||'Thank you!', Boolean(result.partial));
-      if(result.partial){
-        if(result.messageSent){form.elements.message.value='';form.elements.copy.checked=false;}
-        if(result.mailingAccepted)form.elements.consent.checked=false;
-      }else if(result.ok)form.reset();
-      updateSubmitLabel();
-    } catch(error) { message(error.message||'Unable to submit right now.',true); }
-    finally { busy=false;token='';enable();window.turnstile.reset(widget); }
-  });
+function unlock(){
+  clearTimeout(timer);timer=null;pending=null;button.disabled=false;
 }
-(async function prepareForms(){
-  try {
-    const response=await fetch('/api/config'); if (!response.ok) throw Error();
-    const config=await response.json(); if (!config.turnstileSiteKey) throw Error();
+function verificationFailure(text){
+  if(sending)return;
+  unlock();message(text,true);
+}
+async function submitVerified(token){
+  if(!pending||sending||!token)return;
+  const data={...pending,turnstile_token:token};
+  pending=null;sending=true;clearTimeout(timer);timer=null;
+  button.disabled=true;message('Submitting…');
+  try{
+    const response=await fetch(form.dataset.endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+    const result=await response.json();
+    if(!response.ok)throw Error(result.error||'Unable to submit right now.');
+    message(result.message||'Thank you!',Boolean(result.partial));
+    if(result.partial){
+      if(result.messageSent){form.elements.message.value='';form.elements.copy.checked=false;}
+      if(result.mailingAccepted)form.elements.consent.checked=false;
+    }else if(result.ok)form.reset();
+    updateSubmitLabel();
+  }catch(error){message(error.message||'Unable to submit right now.',true);}
+  finally{
+    sending=false;unlock();
+    try{if(widget!==null)window.turnstile.reset(widget);}catch{}
+  }
+}
+function startVerification(){
+  if(!pending||sending||verificationState!=='ready'||widget===null)return;
+  message('Checking verification…');
+  try{
+    // Each submission gets a fresh token; no message is sent before validation.
+    window.turnstile.reset(widget);
+    window.turnstile.execute('#contact-verification');
+  }catch{verificationFailure('Verification could not start. Please refresh the page and try again.');}
+}
+form.addEventListener('submit',event=>{
+  event.preventDefault();
+  if(pending||sending)return;
+  const data=Object.fromEntries(new FormData(form));
+  data.consent=form.elements.consent.checked;data.copy=form.elements.copy.checked;
+  if(!String(data.message||'').trim()&&!data.consent){message('Enter a message or tick the mailing list box.',true);return;}
+  if(data.copy&&!String(data.message||'').trim()){message('Enter a message to receive a copy.',true);return;}
+  if(verificationState==='failed'){message('Verification is unavailable. Please refresh the page and try again.',true);return;}
+  pending=data;button.disabled=true;
+  message(verificationState==='ready'?'Checking verification…':'Loading verification…');
+  timer=setTimeout(()=>verificationFailure('Verification took too long. Please try again.'),90000);
+  startVerification();
+});
+(async function prepareForm(){
+  try{
+    const response=await fetch('/api/config',{cache:'no-store'});
+    if(!response.ok)throw Error('Unable to load verification settings.');
+    const config=await response.json();
+    if(!config.turnstileSiteKey)throw Error('Spam verification has not been configured.');
     const script=document.createElement('script');
     script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
     script.async=true;
-    script.onload=()=>window.turnstile.ready(()=>forms.forEach(form=>setupForm(form,config.turnstileSiteKey)));
-    script.onerror=()=>forms.forEach(form=>{$('.form-note',form).textContent='Verification unavailable. Please try again later.';});
+    script.onload=()=>{
+      if(!window.turnstile){verificationState='failed';verificationFailure('Verification did not load. Please refresh the page.');return;}
+      window.turnstile.ready(()=>{
+        try{
+          widget=window.turnstile.render(verification,{
+            sitekey:config.turnstileSiteKey,action:form.dataset.action,theme:'light',size:'flexible',
+            execution:'execute',appearance:'interaction-only',
+            callback:submitVerified,
+            'before-interactive-callback':()=>{if(pending)message('Please complete the security check.');},
+            'expired-callback':()=>{if(pending)verificationFailure('Verification expired. Please try again.');},
+            'error-callback':code=>{
+              const detail=/^[0-9]+$/.test(String(code||''))?' (code '+code+')':'';
+              verificationFailure('Verification failed'+detail+'. Please try again.');
+            },
+            'timeout-callback':()=>verificationFailure('Verification timed out. Please try again.')
+          });
+          verificationState='ready';startVerification();
+        }catch{verificationState='failed';verificationFailure('Verification could not be displayed. Please refresh the page.');}
+      });
+    };
+    script.onerror=()=>{verificationState='failed';verificationFailure('Verification could not load. Check your connection and refresh the page.');};
     document.head.append(script);
-  } catch { forms.forEach(form=>{$('.form-note',form).textContent='This form is not available right now.';}); }
+  }catch(error){verificationState='failed';verificationFailure(error.message||'Verification is unavailable. Please refresh the page.');}
 })();
