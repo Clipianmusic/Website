@@ -1,36 +1,97 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Admin · Clipian</title><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/admin/admin.css"><script src="/admin/admin.js" defer></script></head>
-<body>
-<header class="masthead"><div class="masthead-inner"><a class="wordmark" href="/">clipian<span>.</span></a><nav aria-label="Admin navigation"><a href="/">View website ↗</a></nav></div></header>
-<main class="admin container">
-  <div class="admin-title"><div><h1>Website management</h1><p>Update the band bio and manage upcoming dates.</p></div><a class="text-link" href="https://resend.com/" target="_blank" rel="noopener noreferrer">Manage mailing list in Resend ↗</a></div>
-  <section class="admin-panel bio-panel">
-    <h2>Band bio</h2>
-    <form class="form" id="bio-form">
-      <label>Bio<textarea id="bio" name="bio" rows="5" maxlength="2000" required placeholder="Write a short introduction to Clipian…"></textarea></label>
-      <button class="button" id="save-bio" type="submit" disabled>Save bio</button>
-      <p id="bio-note" class="form-note" role="status">Loading bio…</p>
-    </form>
-  </section>
-  <div class="admin-grid">
-    <section class="admin-panel">
-      <h2 id="form-title">Add a gig</h2>
-      <form id="gig-form" class="form">
-        <label>Date<input type="date" name="date" required></label>
-        <label>Venue<input name="venue" maxlength="160" required></label>
-        <label>Location<input name="location" maxlength="160" required></label>
-        <label>Time (optional)<input name="time" maxlength="80" placeholder="e.g. Doors 7:30 pm"></label>
-        <label>Ticket link (optional)<input type="url" name="tickets_url" maxlength="2000" placeholder="https://"></label>
-        <label>Notes (optional)<textarea rows="3" name="notes" maxlength="500"></textarea></label>
-        <div class="admin-actions"><button id="save-gig" type="submit" class="button">Add gig</button><button id="cancel-edit" type="button" class="secondary" hidden>Cancel edit</button></div>
-        <p id="form-note" class="form-note" role="status"></p>
-      </form>
-    </section>
-    <section class="admin-panel">
-      <div class="admin-list-header"><h2>All gigs</h2><button type="button" class="secondary" id="refresh">Refresh</button></div>
-      <p id="list-note" role="status">Loading gigs…</p><div id="admin-gigs" class="admin-list"></div>
-    </section>
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow"><title>Admin · Clipian</title>
+  <link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/admin/admin.css">
+  <script src="/admin/admin.js" defer></script>
+</head>
+<body class="admin-body">
+  <header class="masthead"><div class="masthead-inner"><a class="wordmark" href="/admin" aria-label="Clipian admin">clipian<span>.</span></a><nav aria-label="Header"><a href="/" target="_blank" rel="noopener">View website ↗</a></nav></div></header>
+  <div class="admin-shell">
+    <aside class="admin-sidebar">
+      <nav aria-label="Administration">
+        <a href="/admin" data-nav="overview">Overview</a>
+        <a href="/admin/bio" data-nav="bio">Band bio</a>
+        <a href="/admin/gigs" data-nav="gigs">Gigs</a>
+        <a href="/admin/analytics" data-nav="analytics">Analytics</a>
+        <a href="/admin/mailing-list" data-nav="mailing-list">Mailing list</a>
+        <a href="/admin/consent-history" data-nav="consent-history">Consent history</a>
+        <a href="/admin/policies" data-nav="policies">Policies</a>
+      </nav>
+      <a class="logout" href="/cdn-cgi/access/logout">Sign out</a>
+    </aside>
+    <main class="admin-main">
+      <section data-page="overview" hidden>
+        <div class="page-heading"><h1>Overview</h1><button class="secondary" id="refresh-overview">Refresh</button></div>
+        <p class="status" id="overview-note" role="status">Loading…</p>
+        <div id="overview-data" hidden>
+          <div class="metrics">
+            <a href="/admin/gigs" class="metric"><span>Upcoming gigs</span><strong id="metric-gigs">—</strong></a>
+            <a href="/admin/analytics" class="metric"><span>Page views · 30 days</span><strong id="metric-views">—</strong></a>
+            <a href="/admin/mailing-list" class="metric"><span>Confirmed signups · 30 days</span><strong id="metric-signups">—</strong></a>
+          </div>
+          <div class="two-col overview-grid">
+            <section class="admin-panel"><div class="panel-heading"><h2>Upcoming dates</h2><a href="/admin/gigs">Manage gigs ↗</a></div><div id="next-gigs"></div></section>
+            <section class="admin-panel"><div class="panel-heading"><h2>Band bio</h2><a href="/admin/bio">Edit ↗</a></div><p class="bio-preview" id="overview-bio"></p></section>
+          </div>
+          <section class="admin-panel status-panel"><h2>Connections</h2><div class="connection"><span>Mailing list · Resend</span><span id="status-mail"></span></div><div class="connection"><span>Contact form &amp; verification</span><span id="status-contact"></span></div></section>
+        </div>
+      </section>
+
+      <section data-page="bio" hidden>
+        <div class="page-heading"><h1>Band bio</h1><a class="secondary" href="/#watch" target="_blank" rel="noopener">View on website ↗</a></div>
+        <section class="admin-panel"><form class="form" id="bio-form"><label>Homepage bio<textarea name="bio" rows="7" maxlength="2000" required></textarea></label><button class="button" id="save-bio" type="submit" disabled>Save bio</button><p id="bio-note" class="form-note" role="status">Loading…</p></form></section>
+      </section>
+
+      <section data-page="gigs" hidden>
+        <div class="page-heading"><h1>Gigs</h1><button class="secondary" id="refresh-gigs">Refresh</button></div>
+        <div class="two-col gigs-grid">
+          <section class="admin-panel"><h2 id="form-title">Add a gig</h2>
+            <form id="gig-form" class="form">
+              <label>Date<input type="date" name="date" required></label>
+              <label>Venue<input name="venue" maxlength="160" required></label>
+              <label>Location<input name="location" maxlength="160" required></label>
+              <label>Time (optional)<input name="time" maxlength="80" placeholder="e.g. Doors 7:30 pm"></label>
+              <label>Ticket link (optional)<input type="url" name="tickets_url" maxlength="2000" placeholder="https://"></label>
+              <label>Notes (optional)<textarea rows="3" name="notes" maxlength="500"></textarea></label>
+              <div class="admin-actions"><button id="save-gig" type="submit" class="button">Add gig</button><button id="cancel-edit" type="button" class="secondary" hidden>Cancel</button></div>
+              <p id="gig-note" class="form-note" role="status"></p>
+            </form>
+          </section>
+          <section class="admin-panel"><div class="panel-heading"><h2>All dates</h2><label class="toggle"><input id="show-past" type="checkbox"> Show past gigs</label></div><p id="list-note" class="status" role="status">Loading…</p><div id="admin-gigs" class="admin-list"></div></section>
+        </div>
+      </section>
+
+      <section data-page="analytics" hidden>
+        <div class="page-heading"><h1>Analytics</h1><label class="range"><span>Time period</span><select id="analytics-days"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option></select></label></div>
+        <p id="analytics-note" class="status" role="status">Loading…</p>
+        <div id="analytics-data" hidden>
+          <section class="admin-panel chart-panel"><div class="panel-heading"><div><h2>Page views</h2><strong id="analytics-total" class="large-number">0</strong></div><span class="muted">Not unique visitors</span></div>
+            <div id="trend-bars" class="trend-bars" role="img" aria-label="Daily page views"></div><div class="chart-dates"><span id="trend-start"></span><span id="trend-end"></span></div>
+          </section>
+          <div class="two-col analytics-grid"><section class="admin-panel"><h2>Pages</h2><div id="analytics-page"></div></section><section class="admin-panel"><h2>Referring websites</h2><div id="analytics-source"></div></section><section class="admin-panel"><h2>Countries</h2><div id="analytics-country"></div></section><section class="admin-panel"><h2>Devices</h2><div id="analytics-device"></div></section></div>
+          <p class="muted">Counts begin when analytics is enabled. No visitor identifiers or analytics cookies are stored; browser privacy preferences are respected.</p>
+        </div>
+      </section>
+
+      <section data-page="mailing-list" hidden>
+        <div class="page-heading"><h1>Mailing list</h1><a class="secondary" href="https://resend.com/" target="_blank" rel="noopener noreferrer">Open Resend ↗</a></div>
+        <section class="admin-panel"><div class="panel-heading"><h2>Contacts</h2><button class="secondary" id="refresh-contacts">Refresh</button></div><div class="mail-toolbar"><label class="search-label">Search this page<input id="contact-search" type="search" placeholder="Name or email"></label><div class="admin-actions"><button class="secondary" id="contacts-prev" disabled>Previous</button><button class="secondary" id="contacts-next" disabled>Next</button></div></div><p id="mailing-note" class="status" role="status">Loading…</p><div class="table-scroll"><table><thead><tr><th>Name</th><th>Email</th><th>Status</th><th>Added</th><th>Actions</th></tr></thead><tbody id="contact-rows"></tbody></table></div><p class="muted">Contacts are loaded only from the configured Clipian segment in Resend.</p></section>
+        <section class="admin-panel invite-panel"><h2>Invite a subscriber</h2><form id="invite-form" class="form"><div class="field-row"><label>First name<input name="first_name" maxlength="100"></label><label>Last name<input name="last_name" maxlength="100"></label></div><label>Email<input name="email" type="email" maxlength="254" required></label><label class="checkbox-label"><input type="checkbox" name="consent" required><span>This person has requested to join the mailing list.</span></label><button class="button" id="invite-button" type="submit">Send confirmation email</button><p class="form-note" id="invite-note" role="status"></p></form></section>
+      </section>
+
+      <section data-page="consent-history" hidden>
+        <div class="page-heading"><h1>Consent history</h1></div>
+        <section class="admin-panel"><form id="consent-form" class="form"><label>Subscriber email<input type="email" name="email" required maxlength="254"></label><button class="button" type="submit">Look up history</button></form><p class="status" id="consent-note" role="status"></p><div class="table-scroll"><table><thead><tr><th>Date</th><th>Event</th><th>Details</th></tr></thead><tbody id="consent-rows"></tbody></table></div><p class="muted">Shows confirmation and removal events recorded by this website. Resend also maintains its own unsubscribe history.</p></section>
+      </section>
+
+      <section data-page="policies" hidden>
+        <div class="page-heading"><h1>Policies</h1><a class="secondary" href="/privacy" target="_blank" rel="noopener">View published policy ↗</a></div>
+        <section class="admin-panel"><h2>Privacy &amp; cookies</h2><form class="form" id="policy-form"><label>Policy text<textarea name="body" rows="14" maxlength="10000" required placeholder="Enter your own reviewed privacy and cookie information."></textarea></label><div class="admin-actions"><button class="secondary" id="save-draft" type="button" disabled>Save draft</button><button class="button" id="publish-policy" type="submit" disabled>Publish policy</button></div><p id="policy-note" class="form-note" role="status">Loading…</p></form></section>
+        <section class="admin-panel versions-panel"><h2>Published versions</h2><div id="policy-versions"></div></section>
+      </section>
+    </main>
   </div>
-</main>
-</body></html>
+</body>
+</html>

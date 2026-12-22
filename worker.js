@@ -9,7 +9,11 @@ const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS pending_signups (token_hash TEXT PRIMARY KEY,email TEXT NOT NULL,first_name TEXT NOT NULL DEFAULT '',last_name TEXT NOT NULL DEFAULT '',expires_at INTEGER NOT NULL)",
   "CREATE INDEX IF NOT EXISTS pending_signups_email_idx ON pending_signups(email)",
   "CREATE TABLE IF NOT EXISTS mailing_consent (id INTEGER PRIMARY KEY AUTOINCREMENT,email TEXT NOT NULL,confirmed_at TEXT NOT NULL,consent_text TEXT NOT NULL)",
-  "CREATE TABLE IF NOT EXISTS site_content (key TEXT PRIMARY KEY,value TEXT NOT NULL)"
+  "CREATE TABLE IF NOT EXISTS site_content (key TEXT PRIMARY KEY,value TEXT NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS analytics_totals (day TEXT NOT NULL,dimension TEXT NOT NULL,label TEXT NOT NULL,views INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(day,dimension,label))",
+  "CREATE TABLE IF NOT EXISTS mailing_events (id INTEGER PRIMARY KEY AUTOINCREMENT,email TEXT NOT NULL,event TEXT NOT NULL,detail TEXT NOT NULL,occurred_at TEXT NOT NULL)",
+  "CREATE INDEX IF NOT EXISTS mailing_events_email ON mailing_events(email)",
+  "CREATE TABLE IF NOT EXISTS policy_versions (id INTEGER PRIMARY KEY AUTOINCREMENT,body TEXT NOT NULL,published_at TEXT NOT NULL)"
 ];
 async function ensureSchema(env){
   if(!env.DB)fail(503,'Database not configured.');
@@ -286,6 +290,109 @@ async function thumbnail(req){
     return new Response(r.body,{headers:{'Content-Type':r.headers.get('Content-Type'),'Cache-Control':'public, max-age=86400'}});
   }catch{return new Response(null,{status:404});}
 }
+async function analyticsHit(req,env,url){
+  method(req,'POST');
+  const b=await body(req,url);
+  if(req.headers.get('DNT')==='1'||req.headers.get('Sec-GPC')==='1')return new Response(null,{status:204});
+  const ua=req.headers.get('User-Agent')||'';
+  if(/bot|crawler|spider|headless/i.test(ua))return new Response(null,{status:204});
+  if(!['Home','Privacy'].includes(b.page))fail(400,'Invalid page.');
+  let source='Direct / unknown';
+  try{const ref=new URL(b.referrer);if(ref.origin===url.origin)source='Internal';else if(['http:','https:'].includes(ref.protocol))source=ref.hostname.slice(0,120);}catch{}
+  const country=typeof req.cf?.country==='string'?req.cf.country.slice(0,3):'Unknown';
+  const device=/iPad|Tablet|Android(?!.*Mobile)/i.test(ua)?'Tablet':/Mobile|iPhone|Android/i.test(ua)?'Mobile':'Desktop / other';
+  await ensureSchema(env);
+  await env.DB.batch([['total','All'],['page',b.page],['country',country],['source',source],['device',device]].map(([dimension,label])=>env.DB.prepare('INSERT INTO analytics_totals(day,dimension,label,views) VALUES(?,?,?,1) ON CONFLICT(day,dimension,label) DO UPDATE SET views=views+1').bind(todayLondon(),dimension,label)));
+  return new Response(null,{status:204});
+}
+function rangeDates(days){
+  const end=todayLondon(),day=Date.parse(end+'T00:00:00Z');
+  return Array.from({length:days},(_,i)=>new Date(day-(days-1-i)*86400000).toISOString().slice(0,10));
+}
+async function analyticsAdmin(req,env,url){
+  method(req,'GET');await ensureSchema(env);
+  const days=Number(url.searchParams.get('days')||30);
+  if(![7,30,90].includes(days))fail(400,'Invalid date range.');
+  const dates=rangeDates(days),since=dates[0],dimensions=['page','country','source','device'];
+  const results=await env.DB.batch([
+    env.DB.prepare("SELECT day,SUM(views) AS views FROM analytics_totals WHERE dimension='total' AND day>=? GROUP BY day ORDER BY day").bind(since),
+    ...dimensions.map(key=>env.DB.prepare('SELECT label,SUM(views) AS views FROM analytics_totals WHERE dimension=? AND day>=? GROUP BY label ORDER BY views DESC,label LIMIT 100').bind(key,since))
+  ]);
+  const byDate=new Map(results[0].results.map(r=>[r.day,Number(r.views)]));
+  const trend=dates.map(date=>({date,views:byDate.get(date)||0}));
+  return json({days,total:trend.reduce((n,d)=>n+d.views,0),trend,...Object.fromEntries(dimensions.map((key,i)=>[key,results[i+1].results]))});
+}
+async function overview(req,env){
+  method(req,'GET');await ensureSchema(env);
+  const today=todayLondon(),since=rangeDates(30)[0];
+  const [gigs,views,consent,bio]=await Promise.all([
+    env.DB.prepare('SELECT id,date,venue,location FROM gigs WHERE date>=? ORDER BY date,id LIMIT 5').bind(today).all(),
+    env.DB.prepare("SELECT COALESCE(SUM(views),0) AS total FROM analytics_totals WHERE day>=? AND dimension='total'").bind(since).first(),
+    env.DB.prepare('SELECT COUNT(DISTINCT email) AS total FROM mailing_consent WHERE confirmed_at>=?').bind(since).first(),
+    env.DB.prepare("SELECT value FROM site_content WHERE key='bio'").first()
+  ]);
+  const count=await env.DB.prepare('SELECT COUNT(*) AS total FROM gigs WHERE date>=?').bind(today).first();
+  return json({upcoming:count.total,nextGigs:gigs.results,views:Number(views.total),confirmed:Number(consent.total),bio:bio?.value??DEFAULT_BIO,mailingReady:mailingConfigured(env),contactReady:!!(env.RESEND_API_KEY&&env.RESEND_FROM&&env.TURNSTILE_SITE_KEY&&env.TURNSTILE_SECRET_KEY)});
+}
+async function mailingAdmin(req,env,url){
+  method(req,'GET','POST');
+  if(!env.RESEND_MAILING_API_KEY||!env.RESEND_SEGMENT_ID)fail(503,'Connect Resend before managing the mailing list.');
+  const key=env.RESEND_MAILING_API_KEY,segment=env.RESEND_SEGMENT_ID;
+  if(req.method==='GET'){
+    const params=new URLSearchParams({limit:'100',segment_id:segment});
+    const after=url.searchParams.get('after');
+    if(after)params.set('after',field(after,'cursor',100,true));
+    const data=ensureResend(await resend(key,'contacts?'+params));
+    if(!Array.isArray(data.data))fail(502,'Unable to load mailing list.');
+    const contacts=data.data.map(c=>({id:c.id,email:c.email,first_name:c.first_name||'',last_name:c.last_name||'',created_at:c.created_at||'',unsubscribed:c.unsubscribed===true}));
+    return json({contacts,next:data.has_more&&contacts.length?contacts.at(-1).id:null});
+  }
+  const b=await body(req,url),address=email(b.email);
+  if(b.action==='invite'){
+    if(b.consent!==true)fail(400,'Confirm that this person requested the mailing list invitation.');
+    const first=field(b.first_name,'first name',100),last=field(b.last_name,'last name',100);
+    return json({ok:true,message:await requestSignup(env,url,address,first,last)});
+  }
+  if(b.action!=='remove')fail(400,'Invalid action.');
+  const person=ensureResend(await resend(key,'contacts/'+encodeURIComponent(address)));
+  const path='contacts/'+encodeURIComponent(person.id);
+  const membership=ensureResend(await resend(key,path+'/segments'));
+  if(!Array.isArray(membership.data)||!membership.data.some(s=>s.id===segment))fail(404,'Contact is not in the Clipian list.');
+  await ensureSchema(env);
+  ensureResend(await resend(key,path+'/segments/'+encodeURIComponent(segment),'DELETE'));
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM pending_signups WHERE email=?').bind(address),
+    env.DB.prepare('INSERT INTO mailing_events(email,event,detail,occurred_at) VALUES(?,?,?,?)').bind(address,'removed','Removed from the Clipian segment by an admin.',new Date().toISOString())
+  ]);
+  return json({ok:true,message:'Contact removed from the Clipian mailing list.'});
+}
+async function consentHistory(req,env,url){
+  method(req,'GET');await ensureSchema(env);
+  const address=email(url.searchParams.get('email'));
+  const rows=(await env.DB.prepare("SELECT confirmed_at AS occurred_at,'confirmed' AS event,consent_text AS detail FROM mailing_consent WHERE email=? UNION ALL SELECT occurred_at,event,detail FROM mailing_events WHERE email=? ORDER BY occurred_at DESC LIMIT 100").bind(address,address).all()).results;
+  return json({events:rows});
+}
+async function adminPolicy(req,env,url){
+  method(req,'GET','POST');await ensureSchema(env);
+  if(req.method==='GET'){
+    const draft=await env.DB.prepare("SELECT value FROM site_content WHERE key='privacy_draft'").first();
+    const versions=(await env.DB.prepare('SELECT id,body,published_at FROM policy_versions ORDER BY id DESC LIMIT 20').all()).results;
+    return json({draft:draft?.value||'',versions});
+  }
+  const b=await body(req,url),text=field(b.body,'policy text',10000,true);
+  if(!['draft','publish'].includes(b.action))fail(400,'Invalid action.');
+  const save=env.DB.prepare("INSERT INTO site_content(key,value) VALUES('privacy_draft',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(text);
+  if(b.action==='publish')await env.DB.batch([save,env.DB.prepare('INSERT INTO policy_versions(body,published_at) VALUES(?,?)').bind(text,new Date().toISOString())]);
+  else await save.run();
+  return json({ok:true});
+}
+const escapeHTML=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+async function publicPolicy(req,env){
+  method(req,'GET');await ensureSchema(env);
+  const latest=await env.DB.prepare('SELECT body,published_at FROM policy_versions ORDER BY id DESC LIMIT 1').first();
+  const content=latest?'<p>Updated '+escapeHTML(latest.published_at.slice(0,10))+'</p><div class="policy-text">'+escapeHTML(latest.body)+'</div>':'<p>Privacy information has not yet been published. Please contact <a href="mailto:'+CONTACT_EMAIL+'">'+CONTACT_EMAIL+'</a> with any questions.</p>';
+  return new Response('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Privacy · Clipian</title><link rel="stylesheet" href="/styles.css"><script src="/analytics.js" defer></script></head><body><header class="masthead"><div class="masthead-inner"><a class="wordmark" href="/">clipian<span>.</span></a><nav><a href="/">Back to website</a></nav></div></header><main class="section"><div class="container"><h1>Privacy &amp; cookies</h1>'+content+'</div></main></body></html>',{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
+}
 async function route(req,env){
   const url=new URL(req.url);
   const path=decodeURIComponent(url.pathname).replace(/\/+$/,'')||'/';
@@ -295,14 +402,22 @@ async function route(req,env){
     if(!await accessAuthorized(req,env))return new Response('Admin access requires Cloudflare Access authentication.',{status:403,headers:{'Cache-Control':'no-store'}});
     if(path==='/admin/api/gigs')return adminGigs(req,env,url);
     if(path==='/admin/api/bio')return bio(req,env,url,true);
+    if(path==='/admin/api/overview')return overview(req,env);
+    if(path==='/admin/api/analytics')return analyticsAdmin(req,env,url);
+    if(path==='/admin/api/mailing-list')return mailingAdmin(req,env,url);
+    if(path==='/admin/api/consent-history')return consentHistory(req,env,url);
+    if(path==='/admin/api/policy')return adminPolicy(req,env,url);
     if(path.startsWith('/admin/api/'))return json({error:'Not found.'},404);
     // Serve the HTML explicitly at both /admin and /admin/; do not redirect-loop.
-    if(!['/admin','/admin/index.html','/admin/admin.js','/admin/admin.css'].includes(path))return new Response('Not found',{status:404});
-    const target=path==='/admin'?'/admin/index.html':path;
+    const pages=['/admin','/admin/overview','/admin/bio','/admin/gigs','/admin/analytics','/admin/mailing-list','/admin/consent-history','/admin/policies','/admin/index.html'];
+    if(![...pages,'/admin/admin.js','/admin/admin.css'].includes(path))return new Response('Not found',{status:404});
+    const target=pages.includes(path)?'/admin/index.html':path;
     const response=await env.ASSETS.fetch(new Request(new URL(target,url),req));
     const out=new Response(response.body,response);out.headers.set('Cache-Control','no-store');return out;
   }
   if(path==='/api/gigs')return publicGigs(req,env);
+  if(path==='/api/analytics')return analyticsHit(req,env,url);
+  if(path==='/privacy')return publicPolicy(req,env);
   if(path==='/api/bio')return bio(req,env,url);
   if(path==='/api/config'){method(req,'GET');return json({turnstileSiteKey:env.TURNSTILE_SITE_KEY||null});}
   if(path==='/api/contact')return contact(req,env,url);
@@ -311,7 +426,7 @@ async function route(req,env){
   if(path==='/api/video-thumbnail')return thumbnail(req);
   if(path==='/gigmaillist'||path==='/gigmaillist/index.html')return Response.redirect(new URL('/#mailing-list',url),302);
   if(path==='/api'||path.startsWith('/api/'))return json({error:'Not found.'},404);
-  if(!['/','/index.html','/styles.css','/script.js','/assets/clipian.webp'].includes(path))return new Response('Not found',{status:404});
+  if(!['/','/index.html','/styles.css','/script.js','/analytics.js','/assets/clipian.webp'].includes(path))return new Response('Not found',{status:404});
   const target=path==='/'?'/index.html':path;
   return env.ASSETS.fetch(new Request(new URL(target,url),req));
 }

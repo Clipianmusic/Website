@@ -8,6 +8,7 @@
   <title>Clipian</title>
   <link rel="stylesheet" href="/styles.css">
   <script src="/script.js" defer></script>
+  <script src="/analytics.js" defer></script>
 </head>
 <body id="top">
   <a href="#main" class="skip-link">Skip to content</a>
@@ -58,7 +59,7 @@
 
     <section class="section contact" id="contact">
       <div class="container contact-grid" id="mailing-list">
-        <div><h2>Keep in touch</h2><p>Send us a message or join our mailing list.</p><a class="email-link" href="mailto:clipianmusic@gmail.co.uk">clipianmusic@gmail.co.uk</a></div>
+        <div><h2>Keep in touch</h2><p>Send us a message or join our mailing list.</p><a class="email-link" href="mailto:clipianmusic@gmail.co.uk">clipianmusic@gmail.co.uk</a><p class="privacy-link"><a href="/privacy">Privacy &amp; cookies</a></p></div>
         <form class="form" id="contact-form" data-endpoint="/api/contact" data-action="contact">
           <div class="field-row"><label>First name *<input name="first_name" maxlength="100" autocomplete="given-name" required></label><label>Last name *<input name="last_name" maxlength="100" autocomplete="family-name" required></label></div>
           <label>Email address *<input type="email" name="email" autocomplete="email" maxlength="254" required></label>
