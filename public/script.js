@@ -81,6 +81,7 @@ $('#play-video').addEventListener('click',()=>{
 const form=$('#contact-form'),button=$('button[type=submit]',form),note=$('.form-note',form);
 const verification=$('#contact-verification');
 let widget=null,pending=null,sending=false,verificationState='loading',timer=null;
+let verificationError='';
 function message(text,error=false){note.textContent=text;note.dataset.error=String(error);}
 function updateSubmitLabel(){
   const hasMessage=Boolean(form.elements.message.value.trim());
@@ -135,42 +136,52 @@ form.addEventListener('submit',event=>{
   data.consent=form.elements.consent.checked;data.copy=form.elements.copy.checked;
   if(!String(data.message||'').trim()&&!data.consent){message('Enter a message or tick the mailing list box.',true);return;}
   if(data.copy&&!String(data.message||'').trim()){message('Enter a message to receive a copy.',true);return;}
-  if(verificationState==='failed'){message('Verification is unavailable. Please refresh the page and try again.',true);return;}
+  if(verificationState==='failed'){message(verificationError,true);return;}
   pending=data;button.disabled=true;
   message(verificationState==='ready'?'Checking verification…':'Loading verification…');
   timer=setTimeout(()=>verificationFailure('Verification took too long. Please try again.'),90000);
   startVerification();
 });
 (async function prepareForm(){
+  const fail=text=>{
+    if(verificationState!=='loading')return;
+    clearTimeout(loadTimer);
+    verificationState='failed';verificationError=text;
+    verificationFailure(text);
+  };
+  const loadTimer=setTimeout(()=>fail('Verification could not load. Check your connection or content blocker, then refresh the page.'),15000);
   try{
     const response=await fetch('/api/config',{cache:'no-store'});
     if(!response.ok)throw Error('Unable to load verification settings.');
     const config=await response.json();
+    if(verificationState!=='loading')return;
     if(!config.turnstileSiteKey)throw Error('Spam verification has not been configured.');
-    const script=document.createElement('script');
-    script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-    script.async=true;
-    script.onload=()=>{
-      if(!window.turnstile){verificationState='failed';verificationFailure('Verification did not load. Please refresh the page.');return;}
-      window.turnstile.ready(()=>{
-        try{
-          widget=window.turnstile.render(verification,{
-            sitekey:config.turnstileSiteKey,action:form.dataset.action,theme:'light',size:'flexible',
-            execution:'execute',appearance:'interaction-only',
-            callback:submitVerified,
-            'before-interactive-callback':()=>{if(pending)message('Please complete the security check.');},
-            'expired-callback':()=>{if(pending)verificationFailure('Verification expired. Please try again.');},
-            'error-callback':code=>{
-              const detail=/^[0-9]+$/.test(String(code||''))?' (code '+code+')':'';
-              verificationFailure('Verification failed'+detail+'. Please try again.');
-            },
-            'timeout-callback':()=>verificationFailure('Verification timed out. Please try again.')
-          });
-          verificationState='ready';startVerification();
-        }catch{verificationState='failed';verificationFailure('Verification could not be displayed. Please refresh the page.');}
-      });
+    // Turnstile's explicit onload callback supports async loading;
+    // turnstile.ready() does not support an async script tag.
+    window.clipianTurnstileReady=()=>{
+      if(verificationState!=='loading')return;
+      try{
+        widget=window.turnstile.render(verification,{
+          sitekey:config.turnstileSiteKey,action:form.dataset.action,theme:'light',size:'flexible',
+          execution:'execute',appearance:'interaction-only',
+          callback:submitVerified,
+          'before-interactive-callback':()=>{if(pending)message('Please complete the security check.');},
+          'expired-callback':()=>{if(pending)verificationFailure('Verification expired. Please try again.');},
+          'error-callback':code=>{
+            const detail=/^[0-9]+$/.test(String(code||''))?' (code '+code+')':'';
+            verificationFailure('Verification failed'+detail+'. Please try again.');
+          },
+          'timeout-callback':()=>verificationFailure('Verification timed out. Please try again.')
+        });
+        if(widget===null||widget===undefined)throw Error();
+        clearTimeout(loadTimer);
+        verificationState='ready';startVerification();
+      }catch{fail('Verification could not be displayed. Please refresh the page.');}
     };
-    script.onerror=()=>{verificationState='failed';verificationFailure('Verification could not load. Check your connection and refresh the page.');};
+    const script=document.createElement('script');
+    script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?onload=clipianTurnstileReady&render=explicit';
+    script.async=true;
+    script.onerror=()=>fail('Verification could not load. Check your connection and refresh the page.');
     document.head.append(script);
-  }catch(error){verificationState='failed';verificationFailure(error.message||'Verification is unavailable. Please refresh the page.');}
+  }catch(error){fail(error.message||'Verification is unavailable. Please refresh the page.');}
 })();
