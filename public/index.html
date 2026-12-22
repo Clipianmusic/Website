@@ -34,12 +34,10 @@
       <div class="container watch-inner">
         <div class="video" id="video-player">
           <img src="/api/video-thumbnail" alt="" loading="lazy">
-          <div class="video-shade"></div>
-          <div class="video-prompt">
-            <button class="play-button" id="play-video" aria-label="Play Clipian video"><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path fill="currentColor" d="m9 5 12 7-12 7z"/></svg></button>
-            <p>Play video</p>
-            <small>Playing loads content from YouTube.</small>
-          </div>
+          <button class="video-cover" id="play-video" type="button" aria-label="Play Clipian video on YouTube">
+            <span class="video-play-icon"><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path fill="currentColor" d="m9 5 12 7-12 7z"/></svg></span>
+            <span class="video-privacy">Playing loads content from YouTube.</span>
+          </button>
         </div>
         <div id="band-bio" class="band-bio" aria-label="About Clipian">Clipian are a three-piece band.</div>
       </div>

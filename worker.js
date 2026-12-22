@@ -284,11 +284,15 @@ async function confirmSignup(req,env,url){
 }
 async function thumbnail(req){
   method(req,'GET');
-  try{
-    const r=await fetch('https://i.ytimg.com/vi/'+VIDEO_ID+'/hqdefault.jpg',{signal:AbortSignal.timeout(6000),cf:{cacheEverything:true,cacheTtl:86400}});
-    if(!r.ok||!r.headers.get('Content-Type')?.startsWith('image/'))throw Error();
-    return new Response(r.body,{headers:{'Content-Type':r.headers.get('Content-Type'),'Cache-Control':'public, max-age=86400'}});
-  }catch{return new Response(null,{status:404});}
+  // Prefer the full-resolution thumbnail, falling back if the video has no HD poster.
+  for(const name of ['maxresdefault.jpg','hqdefault.jpg']){
+    try{
+      const r=await fetch('https://i.ytimg.com/vi/'+VIDEO_ID+'/'+name,{signal:AbortSignal.timeout(5000),cf:{cacheEverything:true,cacheTtl:86400}});
+      if(!r.ok||!r.headers.get('Content-Type')?.startsWith('image/'))continue;
+      return new Response(r.body,{headers:{'Content-Type':r.headers.get('Content-Type'),'Cache-Control':'public, max-age=86400'}});
+    }catch{}
+  }
+  return new Response(null,{status:404});
 }
 async function analyticsHit(req,env,url){
   method(req,'POST');
